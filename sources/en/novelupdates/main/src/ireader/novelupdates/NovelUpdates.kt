@@ -3,6 +3,7 @@ package ireader.novelupdates
 import io.ktor.client.request.forms.submitForm
 import io.ktor.client.request.get
 import io.ktor.http.Parameters
+import io.ktor.http.encodeURLParameter
 import ireader.core.source.Dependencies
 import ireader.core.source.SourceFactory
 import ireader.core.source.asJsoup
@@ -15,97 +16,93 @@ import ireader.core.source.model.MangaInfo
 import tachiyomix.annotations.Extension
 
 @Extension
-abstract class NovelUpdates(private val deps: Dependencies) : SourceFactory(
-    deps = deps,
-) {
+abstract class NovelUpdates(private val deps: Dependencies) : SourceFactory(deps) {
 
-    override val lang: String
-        get() = "en"
-    override val baseUrl: String
-        get() = "https://www.novelupdates.com"
-    override val id: Long
-        get() = 25
-    override val name: String
-        get() = "NovelUpdates"
+    override val lang: String get() = "en"
+    override val baseUrl: String get() = "https://www.novelupdates.com"
+    override val id: Long get() = 25
+    override val name: String get() = "NovelUpdates"
 
-    override fun getFilters(): FilterList = listOf(
-        Filter.Title(),
+    override fun getFilters(): FilterList = listOf(Filter.Title())
 
+    override fun getCommands(): CommandList = listOf(
+        Command.Detail.Fetch(),
+        Command.Content.Fetch(),
+        Command.Chapter.Fetch()
     )
 
-    override fun getCommands(): CommandList {
-        return listOf(
-            Command.Detail.Fetch(),
-            Command.Content.Fetch(),
-            Command.Chapter.Fetch()
-        )
-    }
+    // Helper function to reduce repetition (pattern from RoyalRoad, NovelParadise)
+    private fun rankingFetcher(name: String, rankType: String) = BaseExploreFetcher(
+        key = name,
+        endpoint = "/series-ranking/?rank=$rankType&pg={page}",
+        selector = "div.search_main_box_nu",
+        nameSelector = ".search_title > a",
+        linkSelector = ".search_title > a",
+        linkAtt = "href",
+        coverSelector = "img",
+        coverAtt = "src",
+        nextPageSelector = ".digg_pagination a.next_page"
+    )
+
+    private fun searchFetcher() = BaseExploreFetcher(
+        key = "Search",
+        endpoint = "/series-finder/?sf=1&sh={query}&sort=srank&order=asc&pg={page}",
+        selector = "div.search_main_box_nu",
+        nameSelector = ".search_title > a",
+        linkSelector = ".search_title > a",
+        linkAtt = "href",
+        coverSelector = "img",
+        coverAtt = "src",
+        nextPageSelector = ".digg_pagination a.next_page",
+        type = Type.Search,
+        onQuery = { it.replace("'", "'").replace("'", "'").encodeURLParameter() }
+    )
 
     override val exploreFetchers: List<BaseExploreFetcher>
         get() = listOf(
+            rankingFetcher("Trending", "week"),
+            rankingFetcher("Popular", "popular"),
+            rankingFetcher("Monthly", "month"),
             BaseExploreFetcher(
-                "Trending",
-                endpoint = "/series-ranking/?rank=week&pg={page}",
+                key = "Latest",
+                endpoint = "/novelslisting/?sort=7&order=1&status=1&pg={page}",
                 selector = "div.search_main_box_nu",
                 nameSelector = ".search_title > a",
                 linkSelector = ".search_title > a",
                 linkAtt = "href",
                 coverSelector = "img",
                 coverAtt = "src",
-                nextPageSelector = "div > div.l-content > div.digg_pagination > a.next_page",
+                nextPageSelector = ".digg_pagination a.next_page"
             ),
-            BaseExploreFetcher(
-                "Search",
-                endpoint = "/page/{page}/?s={query}&post_type=seriesplans",
-                selector = "div.search_main_box_nu",
-                nameSelector = ".search_title > a",
-                linkSelector = ".search_title > a",
-                linkAtt = "href",
-                coverSelector = "img",
-                coverAtt = "src",
-                nextPageSelector = "div > div.l-content > div.digg_pagination > a.next_page",
-                type = SourceFactory.Type.Search
-            ),
+            searchFetcher()
         )
 
-    override val detailFetcher: Detail
-        get() = SourceFactory.Detail(
-            nameSelector = ".seriestitlenu",
-            coverSelector = ".seriesimg > img",
-            coverAtt = "src",
-            authorBookSelector = "#showauthors #authtag",
-            categorySelector = "#seriesgenre a",
-            descriptionSelector = "#editdescription p",
-            statusSelector = "#editstatus",
-            onStatus = { status ->
-                if (status.contains("Complete")) {
-                    MangaInfo.COMPLETED
-                } else {
-                    MangaInfo.ONGOING
-                }
-            }
-        )
+    override val detailFetcher = Detail(
+        nameSelector = ".seriestitlenu",
+        coverSelector = ".seriesimg > img",
+        coverAtt = "src",
+        authorBookSelector = "#showauthors #authtag",
+        categorySelector = "#seriesgenre a",
+        descriptionSelector = "#editdescription p",
+        statusSelector = "#editstatus",
+        onStatus = { status ->
+            if (status.contains("Complete", ignoreCase = true)) MangaInfo.COMPLETED
+            else MangaInfo.ONGOING
+        }
+    )
 
-    override val chapterFetcher: Chapters
-        get() = SourceFactory.Chapters(
-            selector = "li.sp_li_chp",
-            nameSelector = "li",
-            linkSelector = "a:nth-child(2)",
-            linkAtt = "href",
-            onLink = {
-                "https:$it"
-            }
-        )
+    override val chapterFetcher = Chapters(
+        selector = "li.sp_li_chp",
+        nameSelector = "li",
+        linkSelector = "a:nth-child(2)",
+        linkAtt = "href",
+        onLink = { "https:$it" }
+    )
 
-    override val contentFetcher: Content
-        get() = SourceFactory.Content(
-            pageTitleSelector = "h1,h2,h3,h4,h5,h6",
-            pageContentSelector = "p",
-        )
-
-    override fun getUserAgent(): String {
-        return "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/83.0.4103.116 Safari/537.36"
-    }
+    override val contentFetcher = Content(
+        pageTitleSelector = "h1,h2,h3,h4,h5,h6",
+        pageContentSelector = "p"
+    )
 
     override suspend fun getChapterList(
         manga: MangaInfo,
