@@ -3,6 +3,7 @@ package ireader.novelupdates
 import io.ktor.client.request.forms.submitForm
 import io.ktor.client.request.get
 import io.ktor.http.Parameters
+import io.ktor.http.encodeURLParameter
 import ireader.core.source.Dependencies
 import ireader.core.source.SourceFactory
 import ireader.core.source.asJsoup
@@ -30,7 +31,6 @@ abstract class NovelUpdates(private val deps: Dependencies) : SourceFactory(
 
     override fun getFilters(): FilterList = listOf(
         Filter.Title(),
-
     )
 
     override fun getCommands(): CommandList {
@@ -43,6 +43,7 @@ abstract class NovelUpdates(private val deps: Dependencies) : SourceFactory(
 
     override val exploreFetchers: List<BaseExploreFetcher>
         get() = listOf(
+            // Weekly Ranking - Most popular this week
             BaseExploreFetcher(
                 "Trending",
                 endpoint = "/series-ranking/?rank=week&pg={page}",
@@ -52,19 +53,57 @@ abstract class NovelUpdates(private val deps: Dependencies) : SourceFactory(
                 linkAtt = "href",
                 coverSelector = "img",
                 coverAtt = "src",
-                nextPageSelector = "div > div.l-content > div.digg_pagination > a.next_page",
+                nextPageSelector = ".digg_pagination a.next_page",
             ),
+            // Latest Updated novels
             BaseExploreFetcher(
-                "Search",
-                endpoint = "/page/{page}/?s={query}&post_type=seriesplans",
+                "Latest",
+                endpoint = "/novelslisting/?sort=7&order=1&status=1&pg={page}",
                 selector = "div.search_main_box_nu",
                 nameSelector = ".search_title > a",
                 linkSelector = ".search_title > a",
                 linkAtt = "href",
                 coverSelector = "img",
                 coverAtt = "src",
-                nextPageSelector = "div > div.l-content > div.digg_pagination > a.next_page",
-                type = SourceFactory.Type.Search
+                nextPageSelector = ".digg_pagination a.next_page",
+            ),
+            // All-time Popular
+            BaseExploreFetcher(
+                "Popular",
+                endpoint = "/series-ranking/?rank=popular&pg={page}",
+                selector = "div.search_main_box_nu",
+                nameSelector = ".search_title > a",
+                linkSelector = ".search_title > a",
+                linkAtt = "href",
+                coverSelector = "img",
+                coverAtt = "src",
+                nextPageSelector = ".digg_pagination a.next_page",
+            ),
+            // Monthly Ranking
+            BaseExploreFetcher(
+                "Monthly",
+                endpoint = "/series-ranking/?rank=month&pg={page}",
+                selector = "div.search_main_box_nu",
+                nameSelector = ".search_title > a",
+                linkSelector = ".search_title > a",
+                linkAtt = "href",
+                coverSelector = "img",
+                coverAtt = "src",
+                nextPageSelector = ".digg_pagination a.next_page",
+            ),
+            // Search using Series Finder - the proper search endpoint
+            BaseExploreFetcher(
+                "Search",
+                endpoint = "/series-finder/?sf=1&sh={query}&sort=srel&order=desc&pg={page}",
+                selector = "div.search_main_box_nu",
+                nameSelector = ".search_title > a",
+                linkSelector = ".search_title > a",
+                linkAtt = "href",
+                coverSelector = "img",
+                coverAtt = "src",
+                nextPageSelector = ".digg_pagination a.next_page",
+                type = SourceFactory.Type.Search,
+                onQuery = { query -> query.encodeURLParameter() }
             ),
         )
 
@@ -104,7 +143,7 @@ abstract class NovelUpdates(private val deps: Dependencies) : SourceFactory(
         )
 
     override fun getUserAgent(): String {
-        return "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/83.0.4103.116 Safari/537.36"
+        return "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
     }
 
     override suspend fun getChapterList(
